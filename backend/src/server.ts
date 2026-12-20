@@ -14,6 +14,7 @@ import authRoutes from "./routes/auth.routes.js";
 import milestoneRoutes from "./routes/milestone.routes.js";
 import invitationRoutes from "./routes/invitation.routes.js";
 import auditRoutes from "./routes/audit.routes.js";
+import rateLimit from "express-rate-limit";
 
 dotenv.config();
 
@@ -32,6 +33,14 @@ app.use("/api/v1/milestones", milestoneRoutes);
 app.use("/api/v1/invitations", invitationRoutes);
 app.use("/api/v1/audit-logs", auditRoutes);
 app.use("/api/v1/ai", aiRoutes);
+app.use(
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 100,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+  })
+);
 
 // Health check
 app.get("/api/v1/health", async (_req, res) => {
