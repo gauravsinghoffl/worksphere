@@ -1,4 +1,4 @@
-
+import aiRoutes from "./routes/ai.routes.js";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -31,6 +31,7 @@ app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/milestones", milestoneRoutes);
 app.use("/api/v1/invitations", invitationRoutes);
 app.use("/api/v1/audit-logs", auditRoutes);
+app.use("/api/v1/ai", aiRoutes);
 
 // Health check
 app.get("/api/v1/health", async (_req, res) => {
