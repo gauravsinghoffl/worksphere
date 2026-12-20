@@ -54,6 +54,21 @@ type Invitation = {
   status?: string;
 };
 
+function getList<T>(result: unknown, key: string): T[] {
+  if (Array.isArray(result)) return result as T[];
+
+  if (typeof result === "object" && result !== null) {
+    const value = (result as Record<string, unknown>)[key];
+    return Array.isArray(value) ? (value as T[]) : [];
+  }
+
+  return [];
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
 export default function WorkspaceSection({ role, section }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
@@ -120,14 +135,15 @@ export default function WorkspaceSection({ role, section }: Props) {
       setError("");
 
       if (section === "projects" || section === "tasks") {
-        const projectResult: any = await getProjects(
+        const projectResult: unknown = await getProjects(
           organizationId,
           accessToken
         );
 
-        const projectList: Project[] = Array.isArray(projectResult)
-          ? projectResult
-          : projectResult?.projects || [];
+        const projectList = getList<Project>(
+          projectResult,
+          "projects"
+        );
 
         setProjects(projectList);
 
@@ -136,50 +152,44 @@ export default function WorkspaceSection({ role, section }: Props) {
         }
 
         if (section === "tasks" && projectList.length > 0) {
-          const taskResult: any = await getTasks(
+          const taskResult: unknown = await getTasks(
             organizationId,
             projectList[0].id,
             accessToken
           );
 
-          setTasks(
-            Array.isArray(taskResult)
-              ? taskResult
-              : taskResult?.tasks || []
-          );
+          setTasks(getList<TaskItem>(taskResult, "tasks"));
         } else if (section === "tasks") {
           setTasks([]);
         }
       }
 
       if (section === "team") {
-        const [teamResult, invitationResult]: any[] =
-          await Promise.all([
-            getTeams(organizationId, accessToken),
-            getInvitations(organizationId, accessToken),
-          ]);
+        const [teamResult, invitationResult] = await Promise.all([
+          getTeams(organizationId, accessToken),
+          getInvitations(organizationId, accessToken),
+        ]);
 
-        setTeams(
-          Array.isArray(teamResult)
-            ? teamResult
-            : teamResult?.teams || []
-        );
-
+        setTeams(getList<Team>(teamResult, "teams"));
         setInvitations(
-          Array.isArray(invitationResult)
-            ? invitationResult
-            : invitationResult?.invitations || []
+          getList<Invitation>(invitationResult, "invitations")
         );
       }
-    } catch (err: any) {
-      showError(err?.message || "Unable to load workspace data.");
+    } catch (err: unknown) {
+      showError(
+        getErrorMessage(err, "Unable to load workspace data.")
+      );
     } finally {
       setLoading(false);
     }
   }, [accessToken, organizationId, section]);
 
   useEffect(() => {
-    loadData();
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+
+    return () => window.clearTimeout(timer);
   }, [loadData]);
 
   async function handleCreateTask(event: FormEvent<HTMLFormElement>) {
@@ -211,8 +221,8 @@ export default function WorkspaceSection({ role, section }: Props) {
 
       showMessage("Task created successfully.");
       await loadData();
-    } catch (err: any) {
-      showError(err?.message || "Could not create task.");
+    } catch (err: unknown) {
+      showError(getErrorMessage(err, "Could not create task."));
     }
   }
 
@@ -231,8 +241,8 @@ export default function WorkspaceSection({ role, section }: Props) {
 
       showMessage("Task status updated.");
       await loadData();
-    } catch (err: any) {
-      showError(err?.message || "Could not update task status.");
+    } catch (err: unknown) {
+      showError(getErrorMessage(err, "Could not update task status."));
     }
   }
 
@@ -256,8 +266,8 @@ export default function WorkspaceSection({ role, section }: Props) {
       setTeamDescription("");
       showMessage("Team created successfully.");
       await loadData();
-    } catch (err: any) {
-      showError(err?.message || "Could not create team.");
+    } catch (err: unknown) {
+      showError(getErrorMessage(err, "Could not create team."));
     }
   }
 
@@ -282,8 +292,8 @@ export default function WorkspaceSection({ role, section }: Props) {
       setInviteTeamId("");
       showMessage("Invitation created successfully.");
       await loadData();
-    } catch (err: any) {
-      showError(err?.message || "Could not create invitation.");
+    } catch (err: unknown) {
+      showError(getErrorMessage(err, "Could not create invitation."));
     }
   }
 
