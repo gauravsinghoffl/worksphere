@@ -2,6 +2,7 @@
 import { Worker, Job } from "bullmq";
 import { Redis } from "ioredis";
 import { deadLetterQueue } from "./queue.js";
+import { sendEmail } from "../services/email.service.js";
 
 const connection = new Redis(
   process.env.REDIS_URL || "redis://127.0.0.1:6379",
@@ -15,7 +16,9 @@ const worker = new Worker(
   async (job: Job) => {
     const jobId = String(job.id ?? "");
 
-    if (!jobId) throw new Error("Missing notification job ID");
+    if (!jobId) {
+      throw new Error("Missing notification job ID");
+    }
 
     if (processedJobs.has(jobId)) {
       return { processed: true, duplicate: true, jobId };
@@ -27,31 +30,43 @@ const worker = new Worker(
       throw new Error("Notification job has missing required fields");
     }
 
-    console.log("Notification job processed", {
+    await sendEmail({
+      to: recipient,
+      subject,
+      text: message,
+    });
+
+    processedJobs.add(jobId);
+
+    console.log("Notification email sent", {
       jobId,
       organizationId,
       recipient,
       subject,
     });
 
-    // Email provider integration is not connected yet.
-    processedJobs.add(jobId);
-
     return { processed: true, jobId };
   },
   {
     connection,
     concurrency: 5,
-    limiter: { max: 50, duration: 60000 },
+    limiter: {
+      max: 50,
+      duration: 60000,
+    },
   }
 );
 
 worker.on("completed", (job) => {
-  console.log(`Job ${job.id} completed`);
+  console.log(`Notification job ${job.id} completed`);
 });
 
 worker.on("failed", async (job, error) => {
-  console.error(`Job ${job?.id} failed: ${error.message}`);
+  console.error("Notification job failed", {
+    jobId: job?.id,
+    attemptsMade: job?.attemptsMade,
+    error: error.message,
+  });
 
   if (!job) return;
 
@@ -68,7 +83,9 @@ worker.on("failed", async (job, error) => {
           error: error.message,
           failedAt: new Date().toISOString(),
         },
-        { jobId: `dead-${job.id}` }
+        {
+          jobId: `dead-${job.id}`,
+        }
       );
 
       console.error(`Job ${job.id} moved to dead-letter queue`);
@@ -79,7 +96,7 @@ worker.on("failed", async (job, error) => {
 });
 
 worker.on("error", (error) => {
-  console.error("Worker error:", error.message);
+  console.error("Notification worker error:", error.message);
 });
 
 console.log("WorkSphere notification worker started");
@@ -90,15 +107,15 @@ async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
 
-  console.log("Shutting down worker...");
+  console.log("Shutting down notification worker...");
 
   try {
     await worker.close();
     await connection.quit();
-    console.log("Worker shut down safely");
+    console.log("Notification worker shut down safely");
     process.exit(0);
   } catch (error) {
-    console.error("Shutdown failed:", error);
+    console.error("Worker shutdown failed:", error);
     process.exit(1);
   }
 }
