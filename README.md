@@ -305,6 +305,34 @@ The project includes authentication, organization membership checks, role-based 
 Further production security review, deployment configuration, and integration testing should be completed before production use.
 
 
+## Background Jobs, Realtime Updates and Email
+
+- BullMQ and Redis handle notification jobs.
+- Failed notification jobs use retries with exponential backoff.
+- Exhausted jobs are transferred to a dead-letter queue.
+- Workers support graceful shutdown.
+- Server-Sent Events provide authenticated organization update streams.
+- SMTP email delivery is configured through environment variables.
+- Email credentials must be configured locally and must never be committed.
+
+### Environment Configuration
+
+Configure these variables in the backend environment:
+
+```env
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASS=
+EMAIL_FROM=
+```
+
+### Realtime Endpoint
+
+`GET /api/v1/realtime/stream?organizationId=<organization-id>`
+
+Requires a valid bearer access token and organization membership.
+
 
 \## Project Status
 
