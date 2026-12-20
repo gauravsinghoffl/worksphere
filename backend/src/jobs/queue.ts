@@ -11,19 +11,36 @@ export const notificationQueue = new Queue("worksphere-notifications", {
   connection,
   defaultJobOptions: {
     attempts: 3,
-    backoff: { type: "exponential", delay: 2000 },
+    backoff: {
+      type: "exponential",
+      delay: 2000,
+    },
     removeOnComplete: 1000,
     removeOnFail: 5000,
   },
 });
 
-export async function enqueueNotification(data: {
-  organizationId: string;
-  recipient: string;
-  subject: string;
-  message: string;
-}) {
+// Stores jobs that exhaust their retry attempts.
+export const deadLetterQueue = new Queue("worksphere-notifications-dlq", {
+  connection,
+  defaultJobOptions: {
+    removeOnComplete: false,
+    removeOnFail: false,
+  },
+});
+
+export async function enqueueNotification(
+  data: {
+    organizationId: string;
+    recipient: string;
+    subject: string;
+    message: string;
+  },
+  idempotencyKey?: string
+) {
   return notificationQueue.add("notification", data, {
-    jobId: `notification-${data.organizationId}-${Date.now()}`,
+    jobId: idempotencyKey
+      ? `notification-${idempotencyKey}`
+      : `notification-${data.organizationId}-${Date.now()}`,
   });
 }
