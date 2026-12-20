@@ -1,4 +1,4 @@
-
+import { enqueueNotification } from "../jobs/queue.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { pool } from "../config/database.js";
@@ -142,7 +142,19 @@ export async function createTask(req: Request, res: Response) {
 
     await client.query("COMMIT");
 
-    return res.status(201).json({
+// Queue notification after successful task creation.
+try {
+  await enqueueNotification({
+    organizationId: data.organizationId,
+    recipient: "organization-members",
+    subject: "New WorkSphere task created",
+    message: `Task "${task.title}" has been created.`,
+  });
+} catch (queueError) {
+  console.error("Could not enqueue task notification:", queueError);
+}
+
+return res.status(201).json({
       success: true,
       message: "Task created successfully",
       task,
