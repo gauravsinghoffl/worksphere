@@ -69,7 +69,7 @@ export default function OrganizationForm() {
   return (
     <form
       onSubmit={handleSubmit(onSubmit)}
-      className="max-w-2xl space-y-5 rounded-xl bg-white p-6 shadow-sm"
+      className="mb-8 w-full max-w-2xl space-y-6 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm"
     >
       <div>
         <h2 className="text-xl font-bold text-slate-900">
@@ -151,3 +151,4 @@ export default function OrganizationForm() {
     </form>
   );
 }
+
