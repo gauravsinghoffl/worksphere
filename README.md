@@ -220,9 +220,6 @@ Further production security review, deployment configuration, and integration te
 
 ![WorkSphere Team](screenshots/team.png)
 
-### Settings
-
-![WorkSphere Settings](screenshots/settings.png)
 
 ## 13. Live Deployment
 
