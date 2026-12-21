@@ -327,6 +327,27 @@ SMTP_PASS=
 EMAIL_FROM=
 ```
 
+## Application Screenshots
+
+### Login Page
+![Login](screenshots/login.png)
+
+### Organization Owner Dashboard
+![Dashboard](screenshots/dashboard.png)
+
+### Projects Management
+![Projects](screenshots/projects.png)
+
+### Tasks Management
+![Tasks](screenshots/tasks.png)
+
+### Team Management
+![Team](screenshots/team.png)
+
+### Settings
+![Settings](screenshots/settings.png)
+
+
 ### Realtime Endpoint
 
 `GET /api/v1/realtime/stream?organizationId=<organization-id>`
