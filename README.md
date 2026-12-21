@@ -1,311 +1,137 @@
-\# WorkSphere – Multi-Tenant Project Management Platform
+# WorkSphere – Multi-Tenant Project Management Platform
 
+## 1. Project Overview
 
+WorkSphere is a multi-tenant project management and workflow automation platform. It provides organization-based project and task management, role-based access control, team collaboration, and productivity analytics.
 
-\## Project Overview
+## 2. Technology Stack
 
+- Frontend: Next.js, React, TypeScript, Tailwind CSS
+- Backend: Node.js, Express, TypeScript
+- Database: PostgreSQL
+- Queue: Redis and BullMQ
+- Analytics: Python
+- Analytics API: FastAPI
+- Containerization: Docker and Docker Compose
 
+## 3. Main Features
 
-WorkSphere is a multi-tenant project management and workflow automation platform. It provides organization-based project and task management, role-based access, team collaboration, and productivity analytics.
+- User authentication with access and refresh tokens
+- Organization-based access control
+- Project and task management
+- Task status and priority management
+- Task activity tracking and audit logging
+- Team and invitation management
+- Task versioning and concurrency protection
+- Productivity analytics
+- Background job queue infrastructure
+- Real-time updates using Server-Sent Events
+- Email notification infrastructure
+- API documentation through Swagger/OpenAPI
 
-
-
-\## Technology Stack
-
-
-
-\- \*\*Frontend:\*\* Next.js, React, TypeScript, Tailwind CSS
-
-\- \*\*Backend:\*\* Node.js, Express, TypeScript
-
-\- \*\*Database:\*\* PostgreSQL
-
-\- \*\*Queue:\*\* Redis and BullMQ
-
-\- \*\*Analytics:\*\* Python
-
-\- \*\*Analytics API:\*\* FastAPI
-
-\- \*\*Containerization:\*\* Docker and Docker Compose
-
-
-
-\## Main Features
-
-
-
-\- User authentication with access and refresh tokens
-
-\- Organization-based access control
-
-\- Project and task management
-
-\- Task status and priority management
-
-\- Task activity and audit logging
-
-\- Team and invitation management
-
-\- Task versioning and concurrency protection
-
-\- Productivity analytics
-
-\- Background job queue infrastructure
-
-\- API documentation through Swagger
-
-
-
-\## Project Structure
-
-
+## 4. Project Structure
 
 ```text
-
 WorkSphere/
-
 ├── backend/
-
 │   └── src/
-
 ├── frontend/
-
 │   ├── app/
-
 │   └── lib/
-
 ├── analytics/
-
-│   ├── worksphere\_analytics/
-
+│   ├── worksphere_analytics/
 │   └── tests/
-
-├── analytics\_service/
-
+├── analytics_service/
 ├── docker-compose.yml
-
 └── README.md
-
 ```
 
+## 5. Local Development Setup
 
+### Requirements
 
-\## Local Development Setup
+- Node.js and npm
+- Python 3
+- PostgreSQL
+- Redis
+- Docker Desktop (recommended for database and Redis services)
 
-
-
-\### Requirements
-
-
-
-\- Node.js and npm
-
-\- Python 3
-
-\- PostgreSQL
-
-\- Redis
-
-\- Docker Desktop (recommended for database and Redis services)
-
-
-
-\### 1. Start infrastructure
-
-
+### 5.1 Start Infrastructure
 
 From the project root:
 
-
-
 ```powershell
-
 docker compose up -d postgres redis
-
 ```
 
-
-
-\### 2. Start the backend
-
-
+### 5.2 Start the Backend
 
 ```powershell
-
 cd backend
-
 npm install
-
 npm run dev
-
 ```
-
-
 
 Backend API:
 
-
-
-`http://localhost:5000`
-
-
+http://localhost:5000
 
 Health check:
 
+http://localhost:5000/api/v1/health
 
-
-`http://localhost:5000/api/v1/health`
-
-
-
-\### 3. Start the frontend
-
-
+### 5.3 Start the Frontend
 
 Open another terminal:
 
-
-
 ```powershell
-
 cd frontend
-
 npm install
-
 npm run dev
-
 ```
-
-
 
 Frontend:
 
+http://localhost:3000
 
-
-`http://localhost:3000`
-
-
-
-\### 4. Start analytics service
-
-
+### 5.4 Start the Analytics Service
 
 Open another terminal:
 
-
-
 ```powershell
-
-cd analytics\_service
-
+cd analytics_service
 pip install -r requirements.txt
-
 uvicorn main:app --reload --port 8000
-
 ```
 
+Analytics API documentation:
 
+http://localhost:8000/docs
 
-API documentation:
-
-
-
-`http://localhost:8000/docs`
-
-
-
-\### 5. Run analytics tests
-
-
+### 5.5 Run Analytics Tests
 
 ```powershell
-
 cd analytics
-
 python -m pytest -v
-
 ```
 
-
-
-\## Environment Configuration
-
-
+## 6. Environment Configuration
 
 Configure environment variables locally for database access, JWT signing, and service connections.
 
+Never commit `.env` files, passwords, API keys, database credentials, or production secrets.
 
+Use placeholder values in example environment files.
 
-Never commit `.env` files, passwords, API keys, or production secrets. Use placeholder values in any example environment file.
-
-
-
-\## API Documentation
-
-
+## 7. API Documentation
 
 The backend API documentation is available through its Swagger/OpenAPI endpoint, where configured.
 
+The analytics service provides interactive API documentation at:
 
+http://localhost:8000/docs
 
-The analytics service provides interactive documentation at:
-
-
-
-`http://localhost:8000/docs`
-
-
-
-\## Testing
-
-
-
-Run backend and frontend builds:
-
-
-
-```powershell
-
-cd backend
-
-npm run build
-
-
-
-cd ../frontend
-
-npm run build
-
-```
-
-
-
-Run Python analytics tests:
-
-
-
-```powershell
-
-cd analytics
-
-python -m pytest -v
-
-```
-
-
-
-\## Security
-
-
-
-The project includes authentication, organization membership checks, role-based access controls, refresh-token rotation, audit logging, and task version checks.
-
-
-
-Further production security review, deployment configuration, and integration testing should be completed before production use.
-
-
-## Background Jobs, Realtime Updates and Email
+## 8. Background Jobs, Real-Time Updates and Email
 
 - BullMQ and Redis handle notification jobs.
 - Failed notification jobs use retries with exponential backoff.
@@ -315,7 +141,7 @@ Further production security review, deployment configuration, and integration te
 - SMTP email delivery is configured through environment variables.
 - Email credentials must be configured locally and must never be committed.
 
-### Environment Configuration
+### SMTP Environment Configuration
 
 Configure these variables in the backend environment:
 
@@ -327,37 +153,88 @@ SMTP_PASS=
 EMAIL_FROM=
 ```
 
-## Application Screenshots
+## 9. Real-Time Endpoint
+
+```text
+GET /api/v1/realtime/stream?organizationId=<organization-id>
+```
+
+The endpoint requires a valid bearer access token and organization membership.
+
+## 10. Testing
+
+### Backend Build
+
+```powershell
+cd backend
+npm run build
+```
+
+### Frontend Build
+
+```powershell
+cd frontend
+npm run build
+```
+
+### Analytics Tests
+
+```powershell
+cd analytics
+python -m pytest -v
+```
+
+## 11. Security
+
+The project includes:
+
+- Authentication and authorization
+- Organization membership checks
+- Role-based access controls
+- Refresh-token rotation
+- Audit logging
+- Task version checks
+- Environment-based secret configuration
+
+Further production security review, deployment configuration, and integration testing should be completed before production use.
+
+## 12. Application Screenshots
 
 ### Login Page
-![Login](screenshots/login.png)
+
+![WorkSphere Login](screenshots/login.png)
 
 ### Organization Owner Dashboard
-![Dashboard](screenshots/dashboard.png)
+
+![WorkSphere Dashboard](screenshots/dashboard.png)
 
 ### Projects Management
-![Projects](screenshots/projects.png)
+
+![WorkSphere Projects](screenshots/projects.png)
 
 ### Tasks Management
-![Tasks](screenshots/tasks.png)
+
+![WorkSphere Tasks](screenshots/tasks.png)
 
 ### Team Management
-![Team](screenshots/team.png)
+
+![WorkSphere Team](screenshots/team.png)
 
 ### Settings
-![Settings](screenshots/settings.png)
 
+![WorkSphere Settings](screenshots/settings.png)
 
-### Realtime Endpoint
+## 13. Live Deployment
 
-`GET /api/v1/realtime/stream?organizationId=<organization-id>`
+Frontend:
 
-Requires a valid bearer access token and organization membership.
+https://worksphere-pied.vercel.app
 
+Backend health check:
 
-\## Project Status
+https://worksphere-backend-6kq4.onrender.com/api/v1/health
 
+## 14. Project Status
 
-
-This project is developed as a capstone assessment. Features and deployment readiness should be verified against the assessment requirements before production release.
+WorkSphere is developed as a capstone assessment project. Its features, testing results, and deployment readiness should be verified against the assessment requirements before production release.
 
