@@ -1,4 +1,3 @@
-
 "use client";
 
 import type { ReactNode } from "react";
@@ -30,10 +29,7 @@ function getRolePath(role: string) {
   return "/owner";
 }
 
-export default function RoleLayout({
-  role,
-  children,
-}: RoleLayoutProps) {
+export default function RoleLayout({ role, children }: RoleLayoutProps) {
   const pathname = usePathname();
   const basePath = getRolePath(role);
 
@@ -73,14 +69,12 @@ export default function RoleLayout({
         </nav>
       </aside>
 
-      <main className="min-h-screen p-4 md:ml-64 md:p-8">
-        <header className="mb-6 rounded-xl bg-white p-5 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+      <main className="min-h-screen min-w-0 p-4 md:ml-64 md:p-8 lg:p-10">
+        <header className="mb-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-sm text-slate-500">
-                WorkSphere / {role}
-              </p>
-              <h2 className="text-xl font-bold text-slate-900">
+              <p className="text-sm text-slate-500">WorkSphere / {role}</p>
+              <h2 className="mt-1 text-xl font-bold text-slate-900">
                 {role} Dashboard
               </h2>
             </div>
@@ -92,7 +86,7 @@ export default function RoleLayout({
 
           <nav
             aria-label="Mobile navigation"
-            className="mt-4 flex gap-2 overflow-x-auto md:hidden"
+            className="mt-5 flex gap-2 overflow-x-auto md:hidden"
           >
             {navigation.map((item) => {
               const href = `${basePath}${item.path}`;
@@ -118,7 +112,9 @@ export default function RoleLayout({
           </nav>
         </header>
 
-        {children}
+        <div className="w-full min-w-0 space-y-8">
+          {children}
+        </div>
       </main>
     </div>
   );
