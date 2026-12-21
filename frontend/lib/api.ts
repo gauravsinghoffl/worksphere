@@ -24,6 +24,8 @@ export type Project = {
   name: string;
   description?: string;
   status: string;
+  start_date?: string;
+  end_date?: string;
 };
 
 export type Task = {
@@ -132,6 +134,34 @@ export async function getProjects(
   return handleResponse(response);
 }
 
+export async function createProject(data: {
+  organizationId: string;
+  name: string;
+  description?: string;
+  status?: "planned" | "active" | "on_hold" | "completed" | "cancelled";
+  startDate?: string;
+  endDate?: string;
+  accessToken: string;
+}) {
+  const response = await fetch(`${API_BASE_URL}/projects`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${data.accessToken}`,
+    },
+    body: JSON.stringify({
+      organizationId: data.organizationId,
+      name: data.name,
+      description: data.description,
+      status: data.status,
+      startDate: data.startDate || undefined,
+      endDate: data.endDate || undefined,
+    }),
+  });
+
+  return handleResponse(response);
+}
+
 export async function getTasks(
   organizationId: string,
   projectId: string,
@@ -172,7 +202,6 @@ export async function updateTaskStatus(data: {
   return handleResponse(response);
 }
 
-
 export type Team = {
   id: string;
   organization_id: string;
@@ -193,6 +222,7 @@ export async function getTeams(organizationId: string, accessToken: string) {
     `${API_BASE_URL}/teams?organizationId=${encodeURIComponent(organizationId)}`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
+
   return handleResponse(response);
 }
 
@@ -214,6 +244,7 @@ export async function createTeam(data: {
       description: data.description,
     }),
   });
+
   return handleResponse(response);
 }
 
@@ -225,6 +256,7 @@ export async function getInvitations(
     `${API_BASE_URL}/invitations?organizationId=${encodeURIComponent(organizationId)}`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
+
   return handleResponse(response);
 }
 
@@ -248,9 +280,9 @@ export async function createInvitation(data: {
       role: data.role,
     }),
   });
+
   return handleResponse(response);
 }
-
 
 export async function createTask(data: {
   organizationId: string;
@@ -277,4 +309,3 @@ export async function createTask(data: {
 
   return handleResponse(response);
 }
-
