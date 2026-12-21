@@ -24,7 +24,7 @@ router.get(
     try {
       const membership = await pool.query(
         `SELECT 1
-         FROM organization_members
+         FROM organization_memberships
          WHERE organization_id = $1 AND user_id = $2
          LIMIT 1`,
         [organizationId, userId]

@@ -20,7 +20,6 @@ export const notificationQueue = new Queue("worksphere-notifications", {
   },
 });
 
-// Stores jobs that exhaust their retry attempts.
 export const deadLetterQueue = new Queue("worksphere-notifications-dlq", {
   connection,
   defaultJobOptions: {
@@ -36,11 +35,15 @@ export async function enqueueNotification(
     subject: string;
     message: string;
   },
-  idempotencyKey?: string
+  idempotencyKey: string
 ) {
+  if (!idempotencyKey.trim()) {
+    throw new Error("A stable notification idempotency key is required");
+  }
+
+  const safeKey = idempotencyKey.replace(/[^a-zA-Z0-9_-]/g, "_");
+
   return notificationQueue.add("notification", data, {
-    jobId: idempotencyKey
-      ? `notification-${idempotencyKey}`
-      : `notification-${data.organizationId}-${Date.now()}`,
+    jobId: `notification-${data.organizationId}-${safeKey}`,
   });
 }

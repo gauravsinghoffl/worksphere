@@ -1,7 +1,12 @@
 
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import {
   createTask,
   getProjects,
@@ -55,7 +60,9 @@ type Invitation = {
 };
 
 function getList<T>(result: unknown, key: string): T[] {
-  if (Array.isArray(result)) return result as T[];
+  if (Array.isArray(result)) {
+    return result as T[];
+  }
 
   if (typeof result === "object" && result !== null) {
     const value = (result as Record<string, unknown>)[key];
@@ -69,14 +76,19 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
+
 export default function WorkspaceSection({ role, section }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
+
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
 
   const [projectId, setProjectId] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
@@ -152,9 +164,13 @@ export default function WorkspaceSection({ role, section }: Props) {
         }
 
         if (section === "tasks" && projectList.length > 0) {
+          const selectedProject =
+            projectList.find((project) => project.id === projectId) ??
+            projectList[0];
+
           const taskResult: unknown = await getTasks(
             organizationId,
-            projectList[0].id,
+            selectedProject.id,
             accessToken
           );
 
@@ -182,7 +198,7 @@ export default function WorkspaceSection({ role, section }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [accessToken, organizationId, section]);
+  }, [accessToken, organizationId, section, projectId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -191,6 +207,134 @@ export default function WorkspaceSection({ role, section }: Props) {
 
     return () => window.clearTimeout(timer);
   }, [loadData]);
+
+  useEffect(() => {
+    if (
+      section !== "tasks" ||
+      !accessToken ||
+      !organizationId
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+    let retryTimer: number | undefined;
+
+    async function connectToRealtime(): Promise<void> {
+      while (!controller.signal.aborted) {
+        try {
+          const response = await fetch(
+            `${API_BASE_URL}/realtime/stream?organizationId=${encodeURIComponent(
+              organizationId
+            )}`,
+            {
+              method: "GET",
+              headers: {
+                Authorization: `Bearer ${accessToken}`,
+                Accept: "text/event-stream",
+              },
+              cache: "no-store",
+              signal: controller.signal,
+            }
+          );
+
+          if (!response.ok) {
+            throw new Error(
+              `Realtime connection failed (${response.status})`
+            );
+          }
+
+          if (!response.body) {
+            throw new Error("Realtime stream is unavailable.");
+          }
+
+          setRealtimeConnected(true);
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+
+          try {
+            while (!controller.signal.aborted) {
+              const result = await reader.read();
+
+              if (result.done) {
+                break;
+              }
+
+              buffer += decoder.decode(result.value, {
+                stream: true,
+              });
+
+              const events = buffer.split(/\r?\n\r?\n/);
+              buffer = events.pop() ?? "";
+
+              for (const rawEvent of events) {
+                const lines = rawEvent.split(/\r?\n/);
+                let eventName = "";
+                let eventData = "";
+
+                for (const line of lines) {
+                  if (line.startsWith("event:")) {
+                    eventName = line.slice(6).trim();
+                  }
+
+                  if (line.startsWith("data:")) {
+                    eventData += line.slice(5).trim();
+                  }
+                }
+
+                if (
+                  eventName === "task.created" ||
+                  eventName === "task.updated"
+                ) {
+                  void loadData();
+                }
+
+                if (eventName === "connected") {
+                  setRealtimeConnected(true);
+                }
+
+                if (eventData) {
+                  try {
+                    JSON.parse(eventData);
+                  } catch {
+                    // Ignore malformed event data.
+                  }
+                }
+              }
+            }
+          } finally {
+            await reader.cancel().catch(() => undefined);
+          }
+
+          if (!controller.signal.aborted) {
+            throw new Error("Realtime connection closed.");
+          }
+        } catch {
+          if (controller.signal.aborted) {
+            break;
+          }
+
+          setRealtimeConnected(false);
+
+          await new Promise<void>((resolve) => {
+            retryTimer = window.setTimeout(resolve, 3000);
+          });
+        }
+      }
+    }
+
+    void connectToRealtime();
+
+    return () => {
+      controller.abort();
+
+      if (retryTimer !== undefined) {
+        window.clearTimeout(retryTimer);
+      }
+    };
+  }, [accessToken, organizationId, section, loadData]);
 
   async function handleCreateTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -242,7 +386,9 @@ export default function WorkspaceSection({ role, section }: Props) {
       showMessage("Task status updated.");
       await loadData();
     } catch (err: unknown) {
-      showError(getErrorMessage(err, "Could not update task status."));
+      showError(
+        getErrorMessage(err, "Could not update task status.")
+      );
     }
   }
 
@@ -311,14 +457,40 @@ export default function WorkspaceSection({ role, section }: Props) {
         </p>
       </div>
 
+      {section === "tasks" && (
+        <p
+          className="text-sm"
+          aria-live="polite"
+          role="status"
+        >
+          <span
+            className={
+              realtimeConnected
+                ? "text-green-700"
+                : "text-gray-500"
+            }
+          >
+            {realtimeConnected
+              ? "Live task updates connected"
+              : "Connecting to live task updates..."}
+          </span>
+        </p>
+      )}
+
       {message && (
-        <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-green-800">
+        <div
+          role="status"
+          className="rounded-lg border border-green-200 bg-green-50 p-3 text-green-800"
+        >
           {message}
         </div>
       )}
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700"
+        >
           {error}
         </div>
       )}
@@ -342,7 +514,9 @@ export default function WorkspaceSection({ role, section }: Props) {
                       key={project.id}
                       className="rounded-lg border p-4"
                     >
-                      <h3 className="font-semibold">{project.name}</h3>
+                      <h3 className="font-semibold">
+                        {project.name}
+                      </h3>
                     </div>
                   ))}
                 </div>
@@ -363,10 +537,14 @@ export default function WorkspaceSection({ role, section }: Props) {
                     className="space-y-4"
                   >
                     <div>
-                      <label className="mb-1 block text-sm font-medium text-gray-700">
+                      <label
+                        htmlFor="task-project"
+                        className="mb-1 block text-sm font-medium text-gray-700"
+                      >
                         Project
                       </label>
                       <select
+                        id="task-project"
                         value={projectId}
                         onChange={(e) => setProjectId(e.target.value)}
                         required
@@ -374,7 +552,10 @@ export default function WorkspaceSection({ role, section }: Props) {
                       >
                         <option value="">Select a project</option>
                         {projects.map((project) => (
-                          <option key={project.id} value={project.id}>
+                          <option
+                            key={project.id}
+                            value={project.id}
+                          >
                             {project.name}
                           </option>
                         ))}
@@ -382,10 +563,14 @@ export default function WorkspaceSection({ role, section }: Props) {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-sm font-medium text-gray-700">
+                      <label
+                        htmlFor="task-title"
+                        className="mb-1 block text-sm font-medium text-gray-700"
+                      >
                         Task Title
                       </label>
                       <input
+                        id="task-title"
                         value={taskTitle}
                         onChange={(e) => setTaskTitle(e.target.value)}
                         placeholder="Enter task title"
@@ -397,10 +582,14 @@ export default function WorkspaceSection({ role, section }: Props) {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-sm font-medium text-gray-700">
+                      <label
+                        htmlFor="task-description"
+                        className="mb-1 block text-sm font-medium text-gray-700"
+                      >
                         Description
                       </label>
                       <textarea
+                        id="task-description"
                         value={taskDescription}
                         onChange={(e) =>
                           setTaskDescription(e.target.value)
@@ -412,10 +601,14 @@ export default function WorkspaceSection({ role, section }: Props) {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-sm font-medium text-gray-700">
+                      <label
+                        htmlFor="task-priority"
+                        className="mb-1 block text-sm font-medium text-gray-700"
+                      >
                         Priority
                       </label>
                       <select
+                        id="task-priority"
                         value={taskPriority}
                         onChange={(e) =>
                           setTaskPriority(
@@ -474,29 +667,34 @@ export default function WorkspaceSection({ role, section }: Props) {
                           <h3 className="font-semibold text-gray-900">
                             {task.title}
                           </h3>
+
                           {task.description && (
                             <p className="mt-1 text-sm text-gray-500">
                               {task.description}
                             </p>
                           )}
+
                           <p className="mt-2 text-sm text-gray-500">
                             Priority: {task.priority}
                           </p>
                         </div>
 
-                        <select
-                          value={task.status}
-                          onChange={(e) =>
-                            handleStatusChange(task, e.target.value)
-                          }
-                          className="rounded-lg border border-gray-300 p-2"
-                        >
-                          <option value="todo">To Do</option>
-                          <option value="in_progress">In Progress</option>
-                          <option value="review">Review</option>
-                          <option value="completed">Completed</option>
-                          <option value="blocked">Blocked</option>
-                        </select>
+                        <label className="flex flex-col gap-1 text-sm text-gray-600">
+                          Task status
+                          <select
+                            value={task.status}
+                            onChange={(e) =>
+                              handleStatusChange(task, e.target.value)
+                            }
+                            className="rounded-lg border border-gray-300 p-2"
+                          >
+                            <option value="todo">To Do</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="review">Review</option>
+                            <option value="completed">Completed</option>
+                            <option value="blocked">Blocked</option>
+                          </select>
+                        </label>
                       </div>
                     ))}
                   </div>
@@ -512,7 +710,10 @@ export default function WorkspaceSection({ role, section }: Props) {
                   Create Team
                 </h2>
 
-                <form onSubmit={handleCreateTeam} className="space-y-4">
+                <form
+                  onSubmit={handleCreateTeam}
+                  className="space-y-4"
+                >
                   <input
                     value={teamName}
                     onChange={(e) => setTeamName(e.target.value)}
@@ -520,6 +721,7 @@ export default function WorkspaceSection({ role, section }: Props) {
                     required
                     className="w-full rounded-lg border p-3"
                   />
+
                   <textarea
                     value={teamDescription}
                     onChange={(e) =>
@@ -529,6 +731,7 @@ export default function WorkspaceSection({ role, section }: Props) {
                     className="w-full rounded-lg border p-3"
                     rows={3}
                   />
+
                   <button
                     type="submit"
                     className="rounded-lg bg-blue-600 px-5 py-3 text-white hover:bg-blue-700"
@@ -543,7 +746,10 @@ export default function WorkspaceSection({ role, section }: Props) {
                   Invite Team Member
                 </h2>
 
-                <form onSubmit={handleInvite} className="space-y-4">
+                <form
+                  onSubmit={handleInvite}
+                  className="space-y-4"
+                >
                   <input
                     type="email"
                     value={inviteEmail}
@@ -596,8 +802,11 @@ export default function WorkspaceSection({ role, section }: Props) {
 
               <section className="rounded-xl border bg-white p-5 shadow-sm">
                 <h2 className="mb-4 text-xl font-semibold">Teams</h2>
+
                 {teams.length === 0 ? (
-                  <p className="text-gray-500">No teams created yet.</p>
+                  <p className="text-gray-500">
+                    No teams created yet.
+                  </p>
                 ) : (
                   teams.map((team) => (
                     <div
@@ -617,6 +826,7 @@ export default function WorkspaceSection({ role, section }: Props) {
                 <h2 className="mb-4 text-xl font-semibold">
                   Invitations
                 </h2>
+
                 {invitations.length === 0 ? (
                   <p className="text-gray-500">
                     No invitations found.
@@ -627,7 +837,9 @@ export default function WorkspaceSection({ role, section }: Props) {
                       key={invitation.id}
                       className="mb-3 rounded-lg border p-4"
                     >
-                      <p className="font-medium">{invitation.email}</p>
+                      <p className="font-medium">
+                        {invitation.email}
+                      </p>
                       <p className="text-sm text-gray-500">
                         Role: {invitation.role} · Status:{" "}
                         {invitation.status || "Pending"}

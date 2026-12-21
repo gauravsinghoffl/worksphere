@@ -1,10 +1,11 @@
+
 import { enqueueNotification } from "../jobs/queue.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { pool } from "../config/database.js";
 import { recordAuditLog } from "../services/audit.service.js";
+import { broadcastOrganizationUpdate } from "../routes/realtime.routes.js";
 
-// Task creation validation
 const taskSchema = z.object({
   organizationId: z.string().uuid(),
   projectId: z.string().uuid(),
@@ -27,19 +28,6 @@ const taskSchema = z.object({
   dueDate: z.iso.date().optional(),
 });
 
-// Task status update validation
-const updateStatusSchema = z.object({
-  organizationId: z.string().uuid(),
-  status: z.enum([
-    "todo",
-    "in_progress",
-    "review",
-    "completed",
-    "blocked",
-  ]),
-});
-
-// Create task with automatic audit logging
 export async function createTask(req: Request, res: Response) {
   const validation = taskSchema.safeParse(req.body);
 
@@ -51,13 +39,11 @@ export async function createTask(req: Request, res: Response) {
   }
 
   const data = validation.data;
-
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
 
-    // Verify project belongs to organization
     const project = await client.query(
       `SELECT id FROM projects
        WHERE id = $1 AND organization_id = $2`,
@@ -66,38 +52,31 @@ export async function createTask(req: Request, res: Response) {
 
     if (project.rowCount === 0) {
       await client.query("ROLLBACK");
-
       return res.status(404).json({
         success: false,
         message: "Project not found in this organization",
       });
     }
 
-    // Verify parent task belongs to same project and organization
     if (data.parentTaskId) {
       const parent = await client.query(
         `SELECT id FROM tasks
          WHERE id = $1
            AND project_id = $2
            AND organization_id = $3`,
-        [
-          data.parentTaskId,
-          data.projectId,
-          data.organizationId,
-        ]
+        [data.parentTaskId, data.projectId, data.organizationId]
       );
 
       if (parent.rowCount === 0) {
         await client.query("ROLLBACK");
-
         return res.status(400).json({
           success: false,
-          message: "Parent task must belong to the same project and organization",
+          message:
+            "Parent task must belong to the same project and organization",
         });
       }
     }
 
-    // Insert task
     const result = await client.query(
       `INSERT INTO tasks (
         organization_id,
@@ -125,7 +104,6 @@ export async function createTask(req: Request, res: Response) {
 
     const task = result.rows[0];
 
-    // Record audit event in the same transaction
     await recordAuditLog(client, {
       organizationId: data.organizationId,
       userId: req.user?.id,
@@ -142,26 +120,39 @@ export async function createTask(req: Request, res: Response) {
 
     await client.query("COMMIT");
 
-// Queue notification after successful task creation.
-try {
-  await enqueueNotification({
-    organizationId: data.organizationId,
-    recipient: "organization-members",
-    subject: "New WorkSphere task created",
-    message: `Task "${task.title}" has been created.`,
-  });
-} catch (queueError) {
-  console.error("Could not enqueue task notification:", queueError);
-}
+    // Notify connected organization subscribers after commit.
+    broadcastOrganizationUpdate(
+      data.organizationId,
+      "task.created",
+      {
+        task,
+        message: "A new task was created",
+      }
+    );
 
-return res.status(201).json({
+    // Use the task ID as the notification idempotency key.
+    // Retrying the enqueue for this task will reuse the same job ID.
+    try {
+      await enqueueNotification(
+        {
+          organizationId: data.organizationId,
+          recipient: "organization-members",
+          subject: "New WorkSphere task created",
+          message: `Task "${task.title}" has been created.`,
+        },
+        `task-created-${task.id}`
+      );
+    } catch (queueError) {
+      console.error("Could not enqueue task notification:", queueError);
+    }
+
+    return res.status(201).json({
       success: true,
       message: "Task created successfully",
       task,
     });
   } catch (error) {
     await client.query("ROLLBACK");
-
     console.error("Create task error:", error);
 
     return res.status(500).json({
@@ -173,12 +164,8 @@ return res.status(201).json({
   }
 }
 
-// Get tasks by project and organization
 export async function getTasks(req: Request, res: Response) {
-  const projectId = z.string().uuid().safeParse(
-    req.query.projectId
-  );
-
+  const projectId = z.string().uuid().safeParse(req.query.projectId);
   const organizationId = z.string().uuid().safeParse(
     req.query.organizationId
   );
@@ -214,18 +201,20 @@ export async function getTasks(req: Request, res: Response) {
   }
 }
 
-// Update task status, activity history and audit log
-
 export async function updateTaskStatus(req: Request, res: Response) {
   const taskId = z.string().uuid().safeParse(req.params.id);
 
-  const validation = z
-    .object({
-      organizationId: z.string().uuid(),
-      status: z.string().min(1),
-      expectedVersion: z.number().int().positive(),
-    })
-    .safeParse(req.body);
+  const validation = z.object({
+    organizationId: z.string().uuid(),
+    status: z.enum([
+      "todo",
+      "in_progress",
+      "review",
+      "completed",
+      "blocked",
+    ]),
+    expectedVersion: z.number().int().positive(),
+  }).safeParse(req.body);
 
   if (!taskId.success || !validation.success) {
     return res.status(400).json({
@@ -249,7 +238,6 @@ export async function updateTaskStatus(req: Request, res: Response) {
 
     if (existing.rowCount === 0) {
       await client.query("ROLLBACK");
-
       return res.status(404).json({
         success: false,
         message: "Task not found",
@@ -258,13 +246,12 @@ export async function updateTaskStatus(req: Request, res: Response) {
 
     const oldTask = existing.rows[0];
 
-    // Reject stale edits instead of silently overwriting another user's change.
     if (oldTask.version !== validation.data.expectedVersion) {
       await client.query("ROLLBACK");
-
       return res.status(409).json({
         success: false,
-        message: "Task was modified by another user. Refresh and try again.",
+        message:
+          "Task was modified by another user. Refresh and try again.",
         currentVersion: oldTask.version,
       });
     }
@@ -291,10 +278,10 @@ export async function updateTaskStatus(req: Request, res: Response) {
 
     if (updated.rowCount === 0) {
       await client.query("ROLLBACK");
-
       return res.status(409).json({
         success: false,
-        message: "Task was modified by another user. Refresh and try again.",
+        message:
+          "Task was modified by another user. Refresh and try again.",
       });
     }
 
@@ -336,6 +323,16 @@ export async function updateTaskStatus(req: Request, res: Response) {
 
     await client.query("COMMIT");
 
+    // Broadcast only after the database transaction succeeds.
+    broadcastOrganizationUpdate(
+      validation.data.organizationId,
+      "task.updated",
+      {
+        task: updated.rows[0],
+        message: "Task status was updated",
+      }
+    );
+
     return res.status(200).json({
       success: true,
       message: "Task status updated",
@@ -343,7 +340,6 @@ export async function updateTaskStatus(req: Request, res: Response) {
     });
   } catch (error) {
     await client.query("ROLLBACK");
-
     console.error("Update task status error:", error);
 
     return res.status(500).json({
@@ -355,10 +351,8 @@ export async function updateTaskStatus(req: Request, res: Response) {
   }
 }
 
-// Get task activity history
 export async function getTaskActivity(req: Request, res: Response) {
   const taskId = z.string().uuid().safeParse(req.params.id);
-
   const organizationId = z.string().uuid().safeParse(
     req.query.organizationId
   );
